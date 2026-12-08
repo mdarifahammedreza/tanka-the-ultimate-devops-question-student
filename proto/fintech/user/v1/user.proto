@@ -1,0 +1,37 @@
+syntax = "proto3";
+package fintech.user.v1;
+
+option go_package = "finlab/gen/go/fintech/user/v1;userv1";
+option java_multiple_files = true;
+option java_package = "com.finlab.proto.user.v1";
+
+service UserService {
+  rpc Register(RegisterRequest) returns (RegisterResponse);
+  // Verifies credentials; the gateway issues the JWT.
+  rpc Login(LoginRequest) returns (LoginResponse);
+  rpc GetUser(GetUserRequest) returns (GetUserResponse);
+}
+
+message User {
+  string id = 1;          // UUID
+  string email = 2;
+  string full_name = 3;
+  int32 kyc_tier = 4;     // 0..2, new users start at 1
+  string created_at = 5;  // RFC3339
+}
+
+message RegisterRequest {
+  string email = 1;       // valid email, <= 254 chars, stored lowercased
+  string password = 2;    // 10..128 chars, stored bcrypt
+  string full_name = 3;   // 1..100 chars
+}
+message RegisterResponse { User user = 1; }   // ALREADY_EXISTS if email taken
+
+message LoginRequest {
+  string email = 1;
+  string password = 2;
+}
+message LoginResponse { User user = 1; }      // UNAUTHENTICATED on bad credentials (same error for unknown email)
+
+message GetUserRequest { string id = 1; }
+message GetUserResponse { User user = 1; }

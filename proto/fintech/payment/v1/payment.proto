@@ -1,0 +1,108 @@
+syntax = "proto3";
+package fintech.payment.v1;
+
+option go_package = "finlab/gen/go/fintech/payment/v1;paymentv1";
+option java_multiple_files = true;
+option java_package = "com.finlab.proto.payment.v1";
+
+service PaymentService {
+  rpc CreateMerchant(CreateMerchantRequest) returns (CreateMerchantResponse);
+  rpc GetMerchant(GetMerchantRequest) returns (GetMerchantResponse);
+  rpc Transfer(TransferRequest) returns (TransferResponse);
+  rpc PayMerchant(PayMerchantRequest) returns (PayMerchantResponse);
+  rpc Refund(RefundRequest) returns (RefundResponse);
+  rpc GetPayment(GetPaymentRequest) returns (GetPaymentResponse);
+  rpc ListPayments(ListPaymentsRequest) returns (ListPaymentsResponse);
+  // Internal: used by notify-svc only. Returns the signing secret.
+  rpc GetMerchantWebhookConfig(GetMerchantWebhookConfigRequest) returns (GetMerchantWebhookConfigResponse);
+}
+
+message Merchant {
+  string id = 1;
+  string owner_user_id = 2;
+  string name = 3;
+  string wallet_id = 4;
+  string webhook_url = 5;
+  string currency = 6;
+  string created_at = 7;
+}
+
+message Payment {
+  string id = 1;
+  string type = 2;             // TRANSFER | MERCHANT
+  string status = 3;           // PENDING | COMPLETED | REJECTED | FAILED | REFUNDED
+  string user_id = 4;          // payer
+  string from_wallet_id = 5;
+  string to_wallet_id = 6;
+  string merchant_id = 7;      // MERCHANT only
+  int64 amount_minor = 8;
+  string currency = 9;
+  string note = 10;
+  int32 risk_score = 11;
+  string risk_decision = 12;   // ALLOW | REVIEW | BLOCK
+  string failure_reason = 13;
+  string ledger_txn_id = 14;
+  string created_at = 15;
+  string updated_at = 16;
+}
+
+message CreateMerchantRequest {
+  string owner_user_id = 1;
+  string name = 2;             // 1..100
+  string webhook_url = 3;      // http(s) URL, <= 2048
+  string currency = 4;
+}
+message CreateMerchantResponse {
+  Merchant merchant = 1;
+  string webhook_secret = 2;   // shown once
+}
+
+message GetMerchantRequest { string merchant_id = 1; }
+message GetMerchantResponse { Merchant merchant = 1; }
+
+message TransferRequest {
+  string idempotency_key = 1;
+  string user_id = 2;
+  string from_wallet_id = 3;
+  string to_wallet_id = 4;
+  int64 amount_minor = 5;
+  string currency = 6;
+  string note = 7;             // <= 140
+}
+message TransferResponse { Payment payment = 1; }
+
+message PayMerchantRequest {
+  string idempotency_key = 1;
+  string user_id = 2;
+  string from_wallet_id = 3;
+  string merchant_id = 4;
+  int64 amount_minor = 5;
+  string currency = 6;
+  string note = 7;
+}
+message PayMerchantResponse { Payment payment = 1; }
+
+message RefundRequest {
+  string idempotency_key = 1;
+  string user_id = 2;          // must be the merchant owner
+  string payment_id = 3;       // must be a COMPLETED MERCHANT payment
+}
+message RefundResponse { Payment payment = 1; }
+
+message GetPaymentRequest {
+  string payment_id = 1;
+  string user_id = 2;          // payer or merchant owner, else NOT_FOUND
+}
+message GetPaymentResponse { Payment payment = 1; }
+
+message ListPaymentsRequest {
+  string user_id = 1;
+  int32 limit = 2;             // 1..100, default 20
+}
+message ListPaymentsResponse { repeated Payment payments = 1; }
+
+message GetMerchantWebhookConfigRequest { string merchant_id = 1; }
+message GetMerchantWebhookConfigResponse {
+  string webhook_url = 1;
+  string webhook_secret = 2;
+}

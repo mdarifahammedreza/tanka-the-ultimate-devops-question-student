@@ -1,0 +1,85 @@
+syntax = "proto3";
+package fintech.wallet.v1;
+
+option go_package = "finlab/gen/go/fintech/wallet/v1;walletv1";
+option java_multiple_files = true;
+option java_package = "com.finlab.proto.wallet.v1";
+
+// Double-entry ledger. Every movement writes one debit and one credit entry
+// in the same DB transaction; balances never go negative (except the SYSTEM funding wallet).
+service WalletService {
+  rpc CreateWallet(CreateWalletRequest) returns (CreateWalletResponse);
+  rpc GetWallet(GetWalletRequest) returns (GetWalletResponse);
+  rpc ListWallets(ListWalletsRequest) returns (ListWalletsResponse);
+  // Fake top-up from the SYSTEM funding wallet into a user's own wallet.
+  rpc Deposit(DepositRequest) returns (DepositResponse);
+  rpc PostTransfer(PostTransferRequest) returns (PostTransferResponse);
+  // Served from the read replica.
+  rpc ListEntries(ListEntriesRequest) returns (ListEntriesResponse);
+}
+
+message Wallet {
+  string id = 1;
+  string owner_id = 2;      // user id
+  string currency = 3;      // USD | BDT
+  int64 balance_minor = 4;
+  string created_at = 5;
+}
+
+message LedgerEntry {
+  string id = 1;
+  string txn_id = 2;
+  string wallet_id = 3;
+  int64 amount_minor = 4;   // negative = debit, positive = credit
+  string reference = 5;
+  string created_at = 6;
+}
+
+message CreateWalletRequest {
+  string owner_id = 1;
+  string currency = 2;
+}
+message CreateWalletResponse { Wallet wallet = 1; }
+
+message GetWalletRequest {
+  string wallet_id = 1;
+  string acting_user_id = 2; // must own the wallet, else PERMISSION_DENIED; empty = internal lookup by trusted service
+}
+message GetWalletResponse { Wallet wallet = 1; }
+
+message ListWalletsRequest { string owner_id = 1; }
+message ListWalletsResponse { repeated Wallet wallets = 1; }
+
+message DepositRequest {
+  string idempotency_key = 1;
+  string acting_user_id = 2; // must own wallet_id
+  string wallet_id = 3;
+  int64 amount_minor = 4;
+  string reference = 5;      // <= 140 chars
+}
+message DepositResponse {
+  string txn_id = 1;
+  Wallet wallet = 2;
+}
+
+message PostTransferRequest {
+  string idempotency_key = 1; // unique per txn; replay returns same txn_id
+  string acting_user_id = 2;  // must own from_wallet_id
+  string from_wallet_id = 3;
+  string to_wallet_id = 4;    // must differ from from_wallet_id, same currency
+  int64 amount_minor = 5;
+  string currency = 6;
+  string reference = 7;
+}
+message PostTransferResponse {
+  string txn_id = 1;
+  int64 from_balance_minor = 2;
+}
+// FAILED_PRECONDITION "insufficient_funds" when balance too low.
+
+message ListEntriesRequest {
+  string wallet_id = 1;
+  string acting_user_id = 2;
+  int32 limit = 3; // 1..100, default 20
+}
+message ListEntriesResponse { repeated LedgerEntry entries = 1; }

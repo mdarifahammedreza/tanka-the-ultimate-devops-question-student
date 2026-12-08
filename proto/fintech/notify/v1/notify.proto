@@ -1,0 +1,30 @@
+syntax = "proto3";
+package fintech.notify.v1;
+
+option go_package = "finlab/gen/go/fintech/notify/v1;notifyv1";
+option java_multiple_files = true;
+option java_package = "com.finlab.proto.notify.v1";
+
+service NotifyService {
+  rpc ListDeliveries(ListDeliveriesRequest) returns (ListDeliveriesResponse);
+}
+
+message Delivery {
+  string id = 1;
+  string event_id = 2;
+  string event_type = 3;       // payments.completed | payments.refunded
+  string merchant_id = 4;
+  string payment_id = 5;
+  string status = 6;           // PENDING | DELIVERED | FAILED
+  int32 attempts = 7;
+  int32 last_http_status = 8;
+  string last_error = 9;
+  string created_at = 10;
+  string updated_at = 11;
+}
+
+message ListDeliveriesRequest {
+  string merchant_id = 1;
+  int32 limit = 2;             // 1..100, default 20
+}
+message ListDeliveriesResponse { repeated Delivery deliveries = 1; }

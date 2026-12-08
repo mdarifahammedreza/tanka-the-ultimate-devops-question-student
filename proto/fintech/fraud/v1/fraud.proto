@@ -1,0 +1,31 @@
+syntax = "proto3";
+package fintech.fraud.v1;
+
+option go_package = "finlab/gen/go/fintech/fraud/v1;fraudv1";
+option java_multiple_files = true;
+option java_package = "com.finlab.proto.fraud.v1";
+
+service FraudService {
+  rpc Score(ScoreRequest) returns (ScoreResponse);
+}
+
+enum Decision {
+  DECISION_UNSPECIFIED = 0;
+  DECISION_ALLOW = 1;
+  DECISION_REVIEW = 2;
+  DECISION_BLOCK = 3;
+}
+
+message ScoreRequest {
+  string payment_id = 1;
+  string user_id = 2;
+  int64 amount_minor = 3;
+  string currency = 4;
+  string payment_type = 5;     // TRANSFER | MERCHANT
+  string counterparty_id = 6;  // wallet or merchant id
+}
+message ScoreResponse {
+  int32 score = 1;             // 0..100
+  Decision decision = 2;
+  repeated string reasons = 3; // e.g. "large_amount", "high_velocity"
+}
