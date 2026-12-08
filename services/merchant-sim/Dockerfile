@@ -5,6 +5,9 @@ COPY services/merchant-sim/package.json services/merchant-sim/package-lock.json 
 RUN npm ci --omit=dev && npm cache clean --force
 
 FROM node:22-alpine
+# The runtime never installs packages: drop the bundled npm/corepack (and their CVEs).
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 ENV NODE_ENV=production PORT=9000
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules

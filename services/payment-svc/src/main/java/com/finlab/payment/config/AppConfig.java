@@ -16,7 +16,8 @@ public record AppConfig(
         String natsUrl,
         String fraudAddr,
         String walletAddr,
-        int grpcPort) {
+        int grpcPort,
+        int httpPort) {
 
     public static AppConfig fromEnv(Map<String, String> env) {
         List<String> missing = new ArrayList<>();
@@ -29,7 +30,8 @@ public record AppConfig(
             throw new IllegalStateException("missing required environment variables: " + String.join(", ", missing));
         }
         String[] db = parseDatabaseUrl(dbUrl);
-        return new AppConfig(token, db[0], db[1], db[2], nats, fraud, wallet, port(env, "GRPC_PORT", 50051));
+        return new AppConfig(token, db[0], db[1], db[2], nats, fraud, wallet, port(env, "GRPC_PORT", 50051),
+                port(env, "HTTP_PORT", 8080));
     }
 
     /** Converts postgres://user:pass@host:port/db?params into {jdbcUrl, user, password}. */
