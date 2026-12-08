@@ -1,0 +1,600 @@
+openapi: 3.1.0
+info:
+  title: FinLab Gateway API
+  version: 1.0.0
+  description: >
+    Public edge of FinLab. Every response is wrapped in the platform envelope:
+    `{data, request_id}` on success, `{error: {type, code, message, request_id}}` on failure.
+    Money routes require an Idempotency-Key header. User identity always comes from the JWT.
+servers:
+  - url: /
+security:
+  - bearerAuth: []
+
+paths:
+  /v1/auth/register:
+    post:
+      operationId: register
+      summary: Create a user account
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterRequest" }
+      responses:
+        "201": { $ref: "#/components/responses/UserOk" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/auth/login:
+    post:
+      operationId: login
+      summary: Exchange credentials for a 1h JWT
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/LoginOk" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/me:
+    get:
+      operationId: getMe
+      summary: Current user
+      responses:
+        "200": { $ref: "#/components/responses/UserOk" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /v1/wallets:
+    post:
+      operationId: createWallet
+      summary: Create a wallet for the caller
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateWalletRequest" }
+      responses:
+        "201": { $ref: "#/components/responses/WalletOk" }
+        default: { $ref: "#/components/responses/Error" }
+    get:
+      operationId: listWallets
+      summary: Wallets owned by the caller
+      responses:
+        "200": { $ref: "#/components/responses/WalletListOk" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/wallets/{id}:
+    get:
+      operationId: getWallet
+      summary: One wallet (owner only)
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      responses:
+        "200": { $ref: "#/components/responses/WalletOk" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/wallets/{id}/entries:
+    get:
+      operationId: listEntries
+      summary: Ledger entries of a wallet
+      parameters:
+        - { $ref: "#/components/parameters/PathId" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { $ref: "#/components/responses/EntryListOk" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/wallets/{id}/deposits:
+    post:
+      operationId: deposit
+      summary: Fake top-up into the caller's wallet
+      parameters:
+        - { $ref: "#/components/parameters/PathId" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DepositRequest" }
+      responses:
+        "201": { $ref: "#/components/responses/DepositOk" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /v1/transfers:
+    post:
+      operationId: transfer
+      summary: Wallet-to-wallet transfer
+      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TransferRequest" }
+      responses:
+        "201": { $ref: "#/components/responses/PaymentOk" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /v1/merchants:
+    post:
+      operationId: createMerchant
+      summary: Register a merchant; the webhook secret is returned once
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateMerchantRequest" }
+      responses:
+        "201": { $ref: "#/components/responses/MerchantCreatedOk" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/merchants/{id}:
+    get:
+      operationId: getMerchant
+      summary: One merchant (owner only, otherwise 404)
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      responses:
+        "200": { $ref: "#/components/responses/MerchantOk" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/merchants/{id}/deliveries:
+    get:
+      operationId: listDeliveries
+      summary: Webhook delivery attempts for a merchant (owner only)
+      parameters:
+        - { $ref: "#/components/parameters/PathId" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { $ref: "#/components/responses/DeliveryListOk" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /v1/merchant-payments:
+    post:
+      operationId: payMerchant
+      summary: Pay a merchant from one of the caller's wallets
+      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PayMerchantRequest" }
+      responses:
+        "201": { $ref: "#/components/responses/PaymentOk" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/payments:
+    get:
+      operationId: listPayments
+      summary: Payments the caller is party to
+      parameters: [{ $ref: "#/components/parameters/Limit" }]
+      responses:
+        "200": { $ref: "#/components/responses/PaymentListOk" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/payments/{id}:
+    get:
+      operationId: getPayment
+      summary: One payment (payer or merchant owner)
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      responses:
+        "200": { $ref: "#/components/responses/PaymentOk" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/payments/{id}/refund:
+    post:
+      operationId: refundPayment
+      summary: Refund a completed merchant payment (merchant owner only)
+      parameters:
+        - { $ref: "#/components/parameters/PathId" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "200": { $ref: "#/components/responses/PaymentOk" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /healthz:
+    get:
+      operationId: healthz
+      summary: Liveness
+      security: []
+      responses:
+        "200": { $ref: "#/components/responses/HealthOk" }
+  /readyz:
+    get:
+      operationId: readyz
+      summary: Readiness (redis plus gRPC health of each backend)
+      security: []
+      responses:
+        "200": { $ref: "#/components/responses/HealthOk" }
+        "503": { $ref: "#/components/responses/Error" }
+  /metrics:
+    get:
+      operationId: metrics
+      summary: Prometheus metrics (text exposition format, not enveloped)
+      security: []
+      responses:
+        "200":
+          description: Prometheus text format
+          content:
+            text/plain: { schema: { type: string } }
+  /graphql:
+    post:
+      operationId: graphql
+      summary: GraphQL endpoint (same JWT auth; depth limit 6; request_id in extensions)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query: { type: string }
+                operationName: { type: string }
+                variables: { type: object }
+      responses:
+        "200":
+          description: GraphQL result
+          content:
+            application/json: { schema: { type: object } }
+        default: { $ref: "#/components/responses/Error" }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+
+  headers:
+    XRequestId:
+      description: Echo of the accepted or generated request id
+      schema: { type: string }
+
+  parameters:
+    PathId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[A-Za-z0-9-]{1,64}$' }
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: 8-64 chars of [A-Za-z0-9_-]. Same key from the same caller returns the original result.
+      schema: { type: string, pattern: '^[A-Za-z0-9_-]{8,64}$' }
+
+  responses:
+    Error:
+      description: Failure envelope
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    UserOk:
+      description: Success
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data, request_id]
+            properties:
+              data:
+                $ref: "#/components/schemas/User"
+              request_id: { type: string }
+    WalletOk:
+      description: Success
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data, request_id]
+            properties:
+              data:
+                $ref: "#/components/schemas/Wallet"
+              request_id: { type: string }
+    WalletListOk:
+      description: Success
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data, request_id]
+            properties:
+              data:
+                type: array
+                items: { $ref: "#/components/schemas/Wallet" }
+              request_id: { type: string }
+    EntryListOk:
+      description: Success
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data, request_id]
+            properties:
+              data:
+                type: array
+                items: { $ref: "#/components/schemas/LedgerEntry" }
+              request_id: { type: string }
+    DepositOk:
+      description: Success
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data, request_id]
+            properties:
+              data:
+                $ref: "#/components/schemas/DepositResult"
+              request_id: { type: string }
+    LoginOk:
+      description: Success
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data, request_id]
+            properties:
+              data:
+                $ref: "#/components/schemas/LoginResult"
+              request_id: { type: string }
+    MerchantOk:
+      description: Success
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data, request_id]
+            properties:
+              data:
+                $ref: "#/components/schemas/Merchant"
+              request_id: { type: string }
+    MerchantCreatedOk:
+      description: Success
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data, request_id]
+            properties:
+              data:
+                $ref: "#/components/schemas/MerchantCreated"
+              request_id: { type: string }
+    DeliveryListOk:
+      description: Success
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data, request_id]
+            properties:
+              data:
+                type: array
+                items: { $ref: "#/components/schemas/Delivery" }
+              request_id: { type: string }
+    PaymentOk:
+      description: Success
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data, request_id]
+            properties:
+              data:
+                $ref: "#/components/schemas/Payment"
+              request_id: { type: string }
+    PaymentListOk:
+      description: Success
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data, request_id]
+            properties:
+              data:
+                type: array
+                items: { $ref: "#/components/schemas/Payment" }
+              request_id: { type: string }
+    HealthOk:
+      description: Success
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data, request_id]
+            properties:
+              data:
+                type: object
+                required: [status]
+                properties: { status: { type: string } }
+              request_id: { type: string }
+
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [type, code, message, request_id]
+          properties:
+            type:
+              type: string
+              enum: [invalid_request, unauthenticated, forbidden, not_found, conflict, rate_limited, internal]
+            code: { type: string }
+            message: { type: string }
+            request_id: { type: string }
+
+    Currency: { type: string, enum: [USD, BDT] }
+    AmountMinor: { type: integer, minimum: 1, maximum: 100000000 }
+    Id: { type: string, pattern: '^[A-Za-z0-9-]{1,64}$' }
+    Note: { type: string, maxLength: 140, pattern: '^[^\x00-\x1f<>]*$' }
+
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password, full_name]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 10, maxLength: 128 }
+        full_name: { type: string, minLength: 1, maxLength: 100, pattern: '^[^\x00-\x1f<>]+$' }
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 1, maxLength: 128 }
+    CreateWalletRequest:
+      type: object
+      additionalProperties: false
+      required: [currency]
+      properties:
+        currency: { $ref: "#/components/schemas/Currency" }
+    DepositRequest:
+      type: object
+      additionalProperties: false
+      required: [amount_minor]
+      properties:
+        amount_minor: { $ref: "#/components/schemas/AmountMinor" }
+        reference: { $ref: "#/components/schemas/Note" }
+    TransferRequest:
+      type: object
+      additionalProperties: false
+      required: [from_wallet_id, to_wallet_id, amount_minor, currency]
+      properties:
+        from_wallet_id: { $ref: "#/components/schemas/Id" }
+        to_wallet_id: { $ref: "#/components/schemas/Id" }
+        amount_minor: { $ref: "#/components/schemas/AmountMinor" }
+        currency: { $ref: "#/components/schemas/Currency" }
+        note: { $ref: "#/components/schemas/Note" }
+    CreateMerchantRequest:
+      type: object
+      additionalProperties: false
+      required: [name, webhook_url, currency]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100, pattern: '^[^\x00-\x1f<>]+$' }
+        webhook_url: { type: string, maxLength: 2048, pattern: '^https?://[^\s<>"]+$' }
+        currency: { $ref: "#/components/schemas/Currency" }
+    PayMerchantRequest:
+      type: object
+      additionalProperties: false
+      required: [from_wallet_id, merchant_id, amount_minor, currency]
+      properties:
+        from_wallet_id: { $ref: "#/components/schemas/Id" }
+        merchant_id: { $ref: "#/components/schemas/Id" }
+        amount_minor: { $ref: "#/components/schemas/AmountMinor" }
+        currency: { $ref: "#/components/schemas/Currency" }
+        note: { $ref: "#/components/schemas/Note" }
+
+    User:
+      type: object
+      required: [id, email, full_name, kyc_tier, created_at]
+      properties:
+        id: { type: string }
+        email: { type: string }
+        full_name: { type: string }
+        kyc_tier: { type: integer }
+        created_at: { type: string }
+    LoginResult:
+      type: object
+      required: [token, user]
+      properties:
+        token: { type: string }
+        user: { $ref: "#/components/schemas/User" }
+    Wallet:
+      type: object
+      required: [id, owner_id, currency, balance_minor, created_at]
+      properties:
+        id: { type: string }
+        owner_id: { type: string }
+        currency: { type: string }
+        balance_minor: { type: integer }
+        created_at: { type: string }
+    LedgerEntry:
+      type: object
+      required: [id, txn_id, wallet_id, amount_minor, reference, created_at]
+      properties:
+        id: { type: string }
+        txn_id: { type: string }
+        wallet_id: { type: string }
+        amount_minor: { type: integer, description: negative = debit, positive = credit }
+        reference: { type: string }
+        created_at: { type: string }
+    DepositResult:
+      type: object
+      required: [txn_id, wallet]
+      properties:
+        txn_id: { type: string }
+        wallet: { $ref: "#/components/schemas/Wallet" }
+    Merchant:
+      type: object
+      required: [id, owner_user_id, name, wallet_id, webhook_url, currency, created_at]
+      properties:
+        id: { type: string }
+        owner_user_id: { type: string }
+        name: { type: string }
+        wallet_id: { type: string }
+        webhook_url: { type: string }
+        currency: { type: string }
+        created_at: { type: string }
+    MerchantCreated:
+      type: object
+      required: [merchant, webhook_secret]
+      properties:
+        merchant: { $ref: "#/components/schemas/Merchant" }
+        webhook_secret: { type: string, description: Shown once }
+    Payment:
+      type: object
+      required: [id, type, status, user_id, from_wallet_id, to_wallet_id, amount_minor, currency]
+      properties:
+        id: { type: string }
+        type: { type: string, enum: [TRANSFER, MERCHANT] }
+        status: { type: string, enum: [PENDING, COMPLETED, REJECTED, FAILED, REFUNDED] }
+        user_id: { type: string }
+        from_wallet_id: { type: string }
+        to_wallet_id: { type: string }
+        merchant_id: { type: string }
+        amount_minor: { type: integer }
+        currency: { type: string }
+        note: { type: string }
+        risk_score: { type: integer }
+        risk_decision: { type: string }
+        failure_reason: { type: string }
+        ledger_txn_id: { type: string }
+        created_at: { type: string }
+        updated_at: { type: string }
+    Delivery:
+      type: object
+      required: [id, event_id, event_type, merchant_id, payment_id, status, attempts]
+      properties:
+        id: { type: string }
+        event_id: { type: string }
+        event_type: { type: string }
+        merchant_id: { type: string }
+        payment_id: { type: string }
+        status: { type: string, enum: [PENDING, DELIVERED, FAILED] }
+        attempts: { type: integer }
+        last_http_status: { type: integer }
+        last_error: { type: string }
+        created_at: { type: string }
+        updated_at: { type: string }
