@@ -1,0 +1,45 @@
+[project]
+name = "fraud-svc"
+version = "0.1.0"
+description = "FinLab fraud scoring service"
+requires-python = ">=3.12"
+dependencies = [
+  "grpcio==1.86.0",
+  "grpcio-health-checking==1.86.0",
+  "protobuf==7.36.2",
+  "pymongo==4.20.2",
+  "prometheus_client==0.26.0",
+  "fastapi==0.165.2",
+  "uvicorn==0.56.0",
+  "pydantic==2.14.4",
+  "pydantic-settings==2.16.4",
+]
+
+[project.optional-dependencies]
+dev = [
+  "grpcio-tools==1.86.0",
+  "pytest==9.2.0",
+  "pytest-asyncio==1.5.0",
+  "httpx==0.29.0",
+  "ruff==0.17.6",
+]
+
+[tool.setuptools]
+packages = ["app"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = [".", "gen"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["gen"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM", "C4", "ASYNC"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101"]
