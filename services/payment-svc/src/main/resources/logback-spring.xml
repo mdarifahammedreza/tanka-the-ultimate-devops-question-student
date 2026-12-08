@@ -1,0 +1,16 @@
+<configuration>
+  <appender name="JSON" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+      <customFields>{"service":"payment-svc"}</customFields>
+      <fieldNames>
+        <timestamp>ts</timestamp>
+        <message>msg</message>
+        <version>[ignore]</version>
+        <levelValue>[ignore]</levelValue>
+      </fieldNames>
+    </encoder>
+  </appender>
+  <root level="${LOG_LEVEL:-info}">
+    <appender-ref ref="JSON"/>
+  </root>
+</configuration>
