@@ -163,6 +163,22 @@ docker compose down -v     # stop AND delete all data (fresh start next time)
 Handy extras: `make help` lists shortcuts. `make up-ha` starts MongoDB as a real sharded cluster.
 `make logs s=gateway` follows one service's logs.
 
+## Documentation
+
+**New here? Start with the [study guide](docs/README.md).** It gives a reading order, a one-week plan and self-check questions.
+
+| Doc | What |
+|---|---|
+| [docs/README.md](docs/README.md) | Study guide: what to read, in which order |
+| [docs/DESIGN.md](docs/DESIGN.md) | Rules every service follows, flows, env vars, event and webhook formats |
+| [docs/API.md](docs/API.md) | Every endpoint with copy-paste `curl` examples, GraphQL, webhooks |
+| [docs/DATA.md](docs/DATA.md) | Tables, collections, ledger rules, replication, sharding |
+| [docs/OPERATIONS.md](docs/OPERATIONS.md) | Inspecting the running system: logs, tracing, metrics, DB shells, NATS |
+| [docs/GLOSSARY.md](docs/GLOSSARY.md) | Fintech and DevOps terms in plain words |
+| `services/<name>/README.md` | Per service: purpose, files to read, settings, tests |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Branches, commits, testing without installing compilers |
+| [docs/LABS.md](docs/LABS.md) | The assignment and grading |
+
 ## What is in this repository
 
 ```text
