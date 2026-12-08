@@ -1,0 +1,190 @@
+# FinLab local stack:  docker compose up -d --build
+# HA data layer (sharded Mongo):  docker compose -f docker-compose.yml -f docker-compose.ha.yml up -d --build
+name: finlab
+
+x-app: &app
+  restart: on-failure
+  networks: [finlab]
+  environment: &app-env
+    INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}
+    LOG_LEVEL: ${LOG_LEVEL:-info}
+    GRPC_PORT: "50051"
+    HTTP_PORT: "8080"
+
+services:
+  # ---------- data layer ----------
+  pg-main:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres-dev}
+      USER_DB_PASSWORD: ${USER_DB_PASSWORD:-user-dev}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:-payment-dev}
+    volumes:
+      - pg-main:/var/lib/postgresql/data
+      - ./deploy/compose/postgres/init-main.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck: &pg-health
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 20
+    networks: [finlab]
+
+  pg-wallet:
+    image: postgres:17
+    command: ["postgres", "-c", "wal_level=replica", "-c", "max_wal_senders=10", "-c", "hot_standby=on"]
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres-dev}
+      WALLET_DB_PASSWORD: ${WALLET_DB_PASSWORD:-wallet-dev}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:-replicator-dev}
+    volumes:
+      - pg-wallet:/var/lib/postgresql/data
+      - ./deploy/compose/postgres/init-wallet-primary.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck: *pg-health
+    networks: [finlab]
+
+  pg-wallet-replica:
+    image: postgres:17
+    user: postgres
+    entrypoint: ["/replica-entrypoint.sh"]
+    environment:
+      PGDATA: /var/lib/postgresql/data/pgdata
+      PRIMARY_HOST: pg-wallet
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:-replicator-dev}
+    volumes:
+      - pg-wallet-replica:/var/lib/postgresql/data
+      - ./deploy/compose/postgres/replica-entrypoint.sh:/replica-entrypoint.sh:ro
+    depends_on:
+      pg-wallet: { condition: service_healthy }
+    healthcheck: *pg-health
+    networks: [finlab]
+
+  mongo:
+    image: mongo:8
+    volumes: [mongo:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      retries: 20
+    networks: [finlab]
+
+  nats:
+    image: nats:2.11
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    volumes: [nats:/data]
+    ports: ["8222:8222"]   # monitoring UI
+    networks: [finlab]
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+    networks: [finlab]
+
+  # ---------- services ----------
+  user-svc:
+    <<: *app
+    build: { context: ., dockerfile: services/user-svc/Dockerfile }
+    image: finlab/user-svc:dev
+    environment:
+      <<: *app-env
+      DATABASE_URL: postgres://user_svc:${USER_DB_PASSWORD:-user-dev}@pg-main:5432/userdb?sslmode=disable
+    depends_on:
+      pg-main: { condition: service_healthy }
+
+  wallet-svc:
+    <<: *app
+    build: { context: ., dockerfile: services/wallet-svc/Dockerfile }
+    image: finlab/wallet-svc:dev
+    environment:
+      <<: *app-env
+      DATABASE_URL: postgres://wallet_svc:${WALLET_DB_PASSWORD:-wallet-dev}@pg-wallet:5432/walletdb?sslmode=disable
+      DATABASE_REPLICA_URL: postgres://wallet_svc:${WALLET_DB_PASSWORD:-wallet-dev}@pg-wallet-replica:5432/walletdb?sslmode=disable
+    depends_on:
+      pg-wallet: { condition: service_healthy }
+      pg-wallet-replica: { condition: service_healthy }
+
+  fraud-svc:
+    <<: *app
+    build: { context: ., dockerfile: services/fraud-svc/Dockerfile }
+    image: finlab/fraud-svc:dev
+    environment:
+      <<: *app-env
+      MONGO_URL: mongodb://mongo:27017
+    depends_on:
+      mongo: { condition: service_healthy }
+
+  payment-svc:
+    <<: *app
+    build: { context: ., dockerfile: services/payment-svc/Dockerfile }
+    image: finlab/payment-svc:dev
+    environment:
+      <<: *app-env
+      DATABASE_URL: postgres://payment_svc:${PAYMENT_DB_PASSWORD:-payment-dev}@pg-main:5432/paymentdb?sslmode=disable
+      NATS_URL: nats://nats:4222
+      FRAUD_SVC_ADDR: fraud-svc:50051
+      WALLET_SVC_ADDR: wallet-svc:50051
+    depends_on:
+      pg-main: { condition: service_healthy }
+      nats: { condition: service_started }
+      wallet-svc: { condition: service_started }
+      fraud-svc: { condition: service_started }
+
+  notify-svc:
+    <<: *app
+    build: { context: ., dockerfile: services/notify-svc/Dockerfile }
+    image: finlab/notify-svc:dev
+    environment:
+      <<: *app-env
+      MONGO_URL: mongodb://mongo:27017
+      NATS_URL: nats://nats:4222
+      PAYMENT_SVC_ADDR: payment-svc:50051
+      WEBHOOK_MAX_ATTEMPTS: "5"
+    depends_on:
+      mongo: { condition: service_healthy }
+      nats: { condition: service_started }
+      payment-svc: { condition: service_started }
+
+  gateway:
+    <<: *app
+    build: { context: ., dockerfile: services/gateway/Dockerfile }
+    image: finlab/gateway:dev
+    ports: ["8080:8080"]
+    environment:
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      PORT: "8080"
+      JWT_SECRET: ${JWT_SECRET:-dev-jwt-secret-change-me-at-least-32-chars}
+      REDIS_URL: redis://redis:6379
+      USER_SVC_ADDR: user-svc:50051
+      WALLET_SVC_ADDR: wallet-svc:50051
+      PAYMENT_SVC_ADDR: payment-svc:50051
+      FRAUD_SVC_ADDR: fraud-svc:50051
+      NOTIFY_SVC_ADDR: notify-svc:50051
+    depends_on:
+      redis: { condition: service_healthy }
+      user-svc: { condition: service_started }
+      wallet-svc: { condition: service_started }
+      payment-svc: { condition: service_started }
+      notify-svc: { condition: service_started }
+
+  merchant-sim:
+    <<: *app
+    build: { context: ., dockerfile: services/merchant-sim/Dockerfile }
+    image: finlab/merchant-sim:dev
+    ports: ["9000:9000"]
+    environment:
+      PORT: "9000"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      ADMIN_TOKEN: ${MERCHANT_SIM_ADMIN_TOKEN:-merchant-admin-dev}
+      MERCHANT_WEBHOOK_SECRET: "unset-until-merchant-created"
+
+networks:
+  finlab: {}
+
+volumes:
+  pg-main: {}
+  pg-wallet: {}
+  pg-wallet-replica: {}
+  mongo: {}
+  nats: {}
