@@ -39,10 +39,11 @@ async def run(settings: Settings) -> None:
     fraud_pb2_grpc.add_FraudServiceServicer_to_server(
         FraudServicer(RiskEngine(), store), grpc_server
     )
-    health_servicer = health.HealthServicer()
+    # The aio server needs the asyncio health servicer; the sync one returns non-awaitables.
+    health_servicer = health.aio.HealthServicer()
     health_pb2_grpc.add_HealthServicer_to_server(health_servicer, grpc_server)
-    health_servicer.set("", health_pb2.HealthCheckResponse.SERVING)
-    health_servicer.set(
+    await health_servicer.set("", health_pb2.HealthCheckResponse.SERVING)
+    await health_servicer.set(
         fraud_pb2.DESCRIPTOR.services_by_name["FraudService"].full_name,
         health_pb2.HealthCheckResponse.SERVING,
     )
@@ -69,7 +70,7 @@ async def run(settings: Settings) -> None:
 
     await stop.wait()
     log(logger, logging.INFO, "shutting down")
-    health_servicer.enter_graceful_shutdown()
+    await health_servicer.enter_graceful_shutdown()
     http_server.should_exit = True
     await grpc_server.stop(settings.shutdown_grace_seconds)
     await http_task
