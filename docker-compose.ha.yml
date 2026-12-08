@@ -20,8 +20,8 @@ services:
     networks: [finlab]
   mongo-init:
     image: mongo:8
-    command: ["mongosh", "--host", "mongos", "--file", "/init-sharding.js"]
-    volumes: ["./deploy/compose/mongo/init-sharding.js:/init-sharding.js:ro"]
+    entrypoint: ["/init-sharding.sh"]
+    volumes: ["./deploy/compose/mongo/init-sharding.sh:/init-sharding.sh:ro"]
     depends_on: [mongos, mongo-shard1, mongo-shard2]
     restart: on-failure
     networks: [finlab]
@@ -33,3 +33,5 @@ services:
   fraud-svc:
     environment:
       MONGO_URL: mongodb://mongos:27017
+    depends_on:
+      mongo-init: { condition: service_completed_successfully }
