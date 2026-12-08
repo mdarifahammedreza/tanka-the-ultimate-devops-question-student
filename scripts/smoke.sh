@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # End-to-end smoke test against a running stack. Exits non-zero on the first failed check.
-# Usage: GATEWAY=http://localhost:8080 MERCHANT_SIM=http://localhost:9000 scripts/smoke.sh
+# Usage: GATEWAY=http://localhost:8080 MERCHANT_SIM=http://localhost:9000 [WEB=http://localhost:8081] scripts/smoke.sh
 set -euo pipefail
 GW=${GATEWAY:-http://localhost:8080}
 MS=${MERCHANT_SIM:-http://localhost:9000}
@@ -78,5 +78,11 @@ done
 q='{"query":"{ me { email } wallets { id balance_minor } payments(limit: 10) { id status } }"}'
 gq=$(api POST /graphql "$ALICE" "$q")
 expect "$(jq -r '.data.wallets[0].balance_minor' <<<"$gq")" 97500 "GraphQL query (balance after pay + refund)"
+
+if [[ -n ${WEB:-} ]]; then
+  echo "== web"
+  curl -fsS "$WEB/" | grep -q "<title>FinLab" && ok "web app served"
+  expect "$(curl -fsS "$WEB/v1/me" -H "Authorization: Bearer $ALICE" | jq -r .data.email)" "alice-$RUN@finlab.test" "web proxies /v1 to the gateway"
+fi
 
 echo "== all $pass checks passed"

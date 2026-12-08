@@ -179,6 +179,16 @@ services:
       ADMIN_TOKEN: ${MERCHANT_SIM_ADMIN_TOKEN:-merchant-admin-dev}
       MERCHANT_WEBHOOK_SECRET: "unset-until-merchant-created"
 
+  web:
+    <<: *app
+    build: { context: ., dockerfile: services/web/Dockerfile }
+    image: finlab/web:dev
+    ports: ["8081:8080"]
+    environment:
+      GATEWAY_UPSTREAM: gateway:8080
+    depends_on:
+      gateway: { condition: service_started }
+
 networks:
   finlab: {}
 

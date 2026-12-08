@@ -16,3 +16,5 @@ bin/
 .idea/
 .vscode/
 .DS_Store
+*.tfvars
+!*.tfvars.example

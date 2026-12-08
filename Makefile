@@ -19,6 +19,7 @@ ps: ## show container status
 logs: ## follow logs (make logs s=payment-svc)
 	$(COMPOSE) logs -f $(s)
 smoke: ## run the end-to-end smoke test against localhost
-	./scripts/smoke.sh
+	WEB=http://localhost:8081 ./scripts/smoke.sh
 proto-lint: ## lint protobuf contracts with buf
 	cd proto && buf lint
+
