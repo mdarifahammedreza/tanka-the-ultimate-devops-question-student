@@ -15,6 +15,47 @@ Your capstone is to take it to production: CI/CD, Kubernetes, AWS, GitOps, safe 
 | notify-svc | Rust | NATS · MongoDB (shardable) · signed webhooks |
 | merchant-sim | Node.js | webhook receiver for demos |
 
+## Architecture
+
+```mermaid
+flowchart LR
+    browser(["Browser"]) -->|HTTPS| web["web<br/>React + nginx"]
+    client(["API / merchant clients"]) -->|"REST · GraphQL"| gw
+    web -->|"/v1 · /graphql"| gw["gateway<br/>Node.js<br/>JWT · OpenAPI · rate limit"]
+    gw --- redis[("Redis<br/>rate limits")]
+
+    gw -->|gRPC| user["user-svc<br/>Go"]
+    gw -->|gRPC| wallet["wallet-svc<br/>Go · double-entry ledger"]
+    gw -->|gRPC| pay["payment-svc<br/>Java · Spring Boot"]
+    gw -->|gRPC| notify["notify-svc<br/>Rust"]
+
+    pay -->|"gRPC Score"| fraud["fraud-svc<br/>Python"]
+    pay -->|"gRPC PostTransfer"| wallet
+    pay -->|"publish payments.*"| nats{{"NATS JetStream<br/>stream PAYMENTS"}}
+    nats -->|"durable consumer"| notify
+    notify -->|"gRPC webhook config"| pay
+    notify -->|"HMAC-signed webhook + retries"| merchant["merchant-sim<br/>Node.js"]
+
+    subgraph pg_main ["PostgreSQL pg-main"]
+        userdb[("userdb")]
+        paymentdb[("paymentdb")]
+    end
+    user --> userdb
+    pay --> paymentdb
+
+    subgraph pg_wallet ["PostgreSQL walletdb"]
+        primary[("primary<br/>writes")] ==>|"streaming replication"| replica[("hot standby<br/>reads")]
+    end
+    wallet -->|writes| primary
+    wallet -.->|"ledger history"| replica
+
+    fraud --> mongo1[("MongoDB<br/>risk_events")]
+    notify --> mongos[("MongoDB via mongos<br/>deliveries sharded on hashed merchant_id")]
+```
+
+Every service: `/healthz`, `/readyz`, `/metrics` on port 8080 · JSON logs with `request_id` ·
+`x-internal-token` on all gRPC calls · one response envelope (`{data}` / `{error}`) · config only from env.
+
 ## Run it
 
 ```bash
